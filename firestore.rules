@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'engabdulkaderabdulraziq@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function userDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function member(shop) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().status == 'approved'
+        && userDoc().shopId == shop;
+    }
+
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['name','shopName','email','phone','status','createdAt']));
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /shops/{shop} {
+      allow read: if isAdmin() || member(shop);
+      allow write: if isAdmin();
+    }
+
+    // بيانات كل محل: الأعضاء المعتمدين في المحل ده بس (حتى المدير مايقراش بيانات محل مش بتاعه)
+    match /shops/{shop}/{document=**} {
+      allow read, write: if member(shop);
+    }
+  }
+}
